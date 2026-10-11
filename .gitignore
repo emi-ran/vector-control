@@ -4,6 +4,8 @@
 [Pp]ublish/
 publish/
 TestResults/
+__pycache__/
+*.pyc
 
 ## Visual Studio / IDEs
 .vs/
