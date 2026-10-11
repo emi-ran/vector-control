@@ -1,0 +1,27 @@
+## Build results and artifacts
+[Bb]in/
+[Oo]bj/
+[Pp]ublish/
+publish/
+TestResults/
+
+## Visual Studio / IDEs
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+## Local backups & temporary files
+.backup_original/
+*.bak
+*.tmp
+*.log
+*.swp
+
+## OS generated files
+Thumbs.db
+Desktop.ini
+.DS_Store

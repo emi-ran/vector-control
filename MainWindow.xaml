@@ -1,0 +1,425 @@
+<Window x:Class="VectorControl.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Vector Control" 
+        Height="630" Width="740"
+        WindowStartupLocation="CenterScreen"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        AllowsTransparency="True"
+        Background="Transparent"
+        FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType">
+
+    <Window.Resources>
+        <!-- Modern Dark Palette -->
+        <SolidColorBrush x:Key="BgRoot" Color="#0B0B0E" />
+        <SolidColorBrush x:Key="BgSurface" Color="#131318" />
+        <SolidColorBrush x:Key="BgCard" Color="#181820" />
+        <SolidColorBrush x:Key="BgCardHover" Color="#20202B" />
+        <SolidColorBrush x:Key="BgCardActive" Color="#1F2333" />
+        
+        <SolidColorBrush x:Key="BorderSubtle" Color="#242430" />
+        <SolidColorBrush x:Key="BorderActive" Color="#3B82F6" />
+        <SolidColorBrush x:Key="TextPrimary" Color="#F4F4F5" />
+        <SolidColorBrush x:Key="TextSecondary" Color="#A1A1AA" />
+        <SolidColorBrush x:Key="TextMuted" Color="#71717A" />
+        <SolidColorBrush x:Key="StatusSuccess" Color="#10B981" />
+        <SolidColorBrush x:Key="StatusWarning" Color="#F59E0B" />
+        <SolidColorBrush x:Key="StatusError" Color="#EF4444" />
+        <SolidColorBrush x:Key="AccentBlue" Color="#3B82F6" />
+
+        <!-- TitleBar Buttons -->
+        <Style x:Key="TitleBarBtn" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Width" Value="36" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="4">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#252533" />
+                    <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="CloseBtn" TargetType="Button" BasedOn="{StaticResource TitleBarBtn}">
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#DC2626" />
+                    <Setter Property="Foreground" Value="#FFFFFF" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Segmented Pill Button -->
+        <Style x:Key="PillBtn" TargetType="Button">
+            <Setter Property="Background" Value="#1E1E28" />
+            <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
+            <Setter Property="BorderBrush" Value="{StaticResource BorderSubtle}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="12,5" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" 
+                                BorderBrush="{TemplateBinding BorderBrush}" 
+                                BorderThickness="{TemplateBinding BorderThickness}" 
+                                CornerRadius="6" 
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#282836" />
+                    <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
+
+    <!-- Main Container -->
+    <Border Background="{StaticResource BgRoot}" 
+            BorderBrush="{StaticResource BorderSubtle}" 
+            BorderThickness="1" 
+            CornerRadius="10">
+        <Grid Margin="20,16,20,16">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" /> <!-- Header -->
+                <RowDefinition Height="Auto" /> <!-- Live Monitoring Strip -->
+                <RowDefinition Height="*" />    <!-- Profile Cards -->
+                <RowDefinition Height="Auto" /> <!-- Battery & GPU Controls -->
+                <RowDefinition Height="Auto" /> <!-- Footer -->
+            </Grid.RowDefinitions>
+
+            <!-- Custom Drag Header -->
+            <Grid Grid.Row="0" Margin="0,0,0,14" MouseDown="Header_MouseDown" Background="Transparent">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="VECTOR CONTROL" 
+                               FontWeight="SemiBold" 
+                               FontSize="13" 
+                               Foreground="{StaticResource TextPrimary}" 
+                               VerticalAlignment="Center"
+                               Margin="0,0,10,0"/>
+
+                    <Border Background="#1A1A24" 
+                            BorderBrush="{StaticResource BorderSubtle}" 
+                            BorderThickness="1" 
+                            CornerRadius="4" 
+                            Padding="7,2">
+                        <TextBlock x:Name="TxtHardwareBadge" 
+                                   Text="Vector 16 HX • MS-15M1" 
+                                   FontSize="11" 
+                                   FontWeight="Medium"
+                                   Foreground="{StaticResource TextSecondary}" />
+                    </Border>
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="" FontFamily="Segoe MDL2 Assets" 
+                            Style="{StaticResource TitleBarBtn}" 
+                            Click="BtnMinimize_Click" 
+                            ToolTip="Küçült" />
+                    <Button Content="" FontFamily="Segoe MDL2 Assets" 
+                            Style="{StaticResource CloseBtn}" 
+                            Click="BtnClose_Click" 
+                            ToolTip="Kapat (Tepside çalışır)" />
+                </StackPanel>
+            </Grid>
+
+            <!-- 1. LIVE HARDWARE MONITORING STRIP (Canlı İzleme) -->
+            <Grid Grid.Row="1" Margin="0,0,0,14">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- CPU Tile -->
+                <Border Grid.Column="0" Background="{StaticResource BgSurface}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="12,9" Margin="0,0,5,0">
+                    <StackPanel>
+                        <TextBlock Text="CPU SICAKLIK &amp; FAN" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" />
+                        <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                            <TextBlock x:Name="TxtCpuTemp" Text="-- °C" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
+                            <TextBlock x:Name="TxtCpuRpm" Text=" • -- RPM" FontSize="12" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- GPU Tile -->
+                <Border Grid.Column="1" Background="{StaticResource BgSurface}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="12,9" Margin="5,0,5,0">
+                    <StackPanel>
+                        <TextBlock Text="GPU (RTX) SICAKLIK &amp; FAN" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" />
+                        <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                            <TextBlock x:Name="TxtGpuTemp" Text="-- °C" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
+                            <TextBlock x:Name="TxtGpuRpm" Text=" • -- RPM" FontSize="12" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- Battery Tile -->
+                <Border Grid.Column="2" Background="{StaticResource BgSurface}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="12,9" Margin="5,0,5,0">
+                    <StackPanel>
+                        <TextBlock Text="PİL DURUMU" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" />
+                        <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                            <TextBlock x:Name="TxtBatteryPercent" Text="-- %" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
+                            <TextBlock x:Name="TxtBatteryState" Text=" • Prizde" FontSize="12" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- Keyboard Backlight Toggle Tile -->
+                <Border Grid.Column="3" Background="{StaticResource BgSurface}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="12,9" Margin="5,0,0,0">
+                    <Grid>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="KLAVYE IŞIĞI (RGB)" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" />
+                            <TextBlock x:Name="TxtBacklightState" Text="SteelSeries USB" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" Margin="0,2,0,0"/>
+                        </StackPanel>
+                        <Button x:Name="BtnToggleBacklight" Content="Bilgi" Style="{StaticResource PillBtn}" HorizontalAlignment="Right" VerticalAlignment="Center" Click="BtnToggleBacklight_Click"/>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <!-- 2. USER SCENARIOS (4 Profil Kartı - 1. Kısım) -->
+            <Grid Grid.Row="2">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- CARD 1: ECO-Silent -->
+                <Border x:Name="CardSilent" Grid.Row="0" Grid.Column="0" 
+                        Background="{StaticResource BgCard}" 
+                        BorderBrush="{StaticResource BorderSubtle}" 
+                        BorderThickness="1" 
+                        CornerRadius="8" 
+                        Margin="0,0,6,6"
+                        Cursor="Hand"
+                        MouseLeftButtonUp="Card_Click"
+                        Tag="Silent">
+                    <Grid Margin="16,13">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Data="M 12 2 C 6.5 2 2 6.5 2 12 C 2 15.5 3.8 18.5 6.6 20.3 C 7.5 14.5 12 9.5 18 8.5 C 18 4.9 15.3 2 12 2 Z" 
+                                      Fill="{StaticResource TextSecondary}" 
+                                      Width="16" Height="16" Stretch="Uniform" 
+                                      Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="ECO-Silent" FontWeight="SemiBold" FontSize="14" Foreground="{StaticResource TextPrimary}"/>
+                            </StackPanel>
+                            <Border x:Name="BadgeSilent" HorizontalAlignment="Right" Background="{StaticResource AccentBlue}" CornerRadius="4" Padding="6,2" Visibility="Collapsed">
+                                <TextBlock Text="ACTIVE" FontSize="9.5" FontWeight="Bold" Foreground="#FFFFFF"/>
+                            </Border>
+                        </Grid>
+
+                        <TextBlock Grid.Row="1" Text="Tam sessizlik paketi. İşlemci gücü kısılır, fanlar sessiz eğriye geçer ve Windows tasarruf planına geçiş yapar." 
+                                   Foreground="{StaticResource TextSecondary}" FontSize="11.5" TextWrapping="Wrap" Margin="0,6,0,0"/>
+
+                        <TextBlock Grid.Row="2" Text="EC: 0xD2=0xC2 • Fan: Akustik (0x0D)" FontSize="10.5" Foreground="{StaticResource TextMuted}"/>
+                    </Grid>
+                </Border>
+
+                <!-- CARD 2: Balanced -->
+                <Border x:Name="CardBalanced" Grid.Row="0" Grid.Column="1" 
+                        Background="{StaticResource BgCard}" 
+                        BorderBrush="{StaticResource BorderSubtle}" 
+                        BorderThickness="1" 
+                        CornerRadius="8" 
+                        Margin="6,0,0,6"
+                        Cursor="Hand"
+                        MouseLeftButtonUp="Card_Click"
+                        Tag="Balanced">
+                    <Grid Margin="16,13">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Data="M 12 3 L 4 9 L 20 9 Z M 12 9 L 12 20 M 8 20 L 16 20" 
+                                      Stroke="{StaticResource TextSecondary}" StrokeThickness="1.8" 
+                                      Width="16" Height="16" Stretch="Uniform" 
+                                      Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="Balanced" FontWeight="SemiBold" FontSize="14" Foreground="{StaticResource TextPrimary}"/>
+                            </StackPanel>
+                            <Border x:Name="BadgeBalanced" HorizontalAlignment="Right" Background="{StaticResource AccentBlue}" CornerRadius="4" Padding="6,2" Visibility="Collapsed">
+                                <TextBlock Text="ACTIVE" FontSize="9.5" FontWeight="Bold" Foreground="#FFFFFF"/>
+                            </Border>
+                        </Grid>
+
+                        <TextBlock Grid.Row="1" Text="Standart günlük denge. Otomatik termal eğriler ve dinamik frekans ölçekleme devrede." 
+                                   Foreground="{StaticResource TextSecondary}" FontSize="11.5" TextWrapping="Wrap" Margin="0,6,0,0"/>
+
+                        <TextBlock Grid.Row="2" Text="EC: 0xD2=0xC1 • Fan: Otomatik (0x0D)" FontSize="10.5" Foreground="{StaticResource TextMuted}"/>
+                    </Grid>
+                </Border>
+
+                <!-- CARD 3: Extreme Performance -->
+                <Border x:Name="CardExtreme" Grid.Row="1" Grid.Column="0" 
+                        Background="{StaticResource BgCard}" 
+                        BorderBrush="{StaticResource BorderSubtle}" 
+                        BorderThickness="1" 
+                        CornerRadius="8" 
+                        Margin="0,6,6,0"
+                        Cursor="Hand"
+                        MouseLeftButtonUp="Card_Click"
+                        Tag="Extreme">
+                    <Grid Margin="16,13">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Data="M 13 2 L 3 14 L 11 14 L 9 22 L 21 10 L 13 10 Z" 
+                                      Fill="{StaticResource TextSecondary}" 
+                                      Width="16" Height="16" Stretch="Uniform" 
+                                      Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="Extreme Performance" FontWeight="SemiBold" FontSize="14" Foreground="{StaticResource TextPrimary}"/>
+                            </StackPanel>
+                            <Border x:Name="BadgeExtreme" HorizontalAlignment="Right" Background="{StaticResource AccentBlue}" CornerRadius="4" Padding="6,2" Visibility="Collapsed">
+                                <TextBlock Text="ACTIVE" FontSize="9.5" FontWeight="Bold" Foreground="#FFFFFF"/>
+                            </Border>
+                        </Grid>
+
+                        <TextBlock Grid.Row="1" Text="Maksimum güç limitleri (PL1/PL2). Ağır oyunlar, render ve derleme için Intel Core &amp; RTX tam güç." 
+                                   Foreground="{StaticResource TextSecondary}" FontSize="11.5" TextWrapping="Wrap" Margin="0,6,0,0"/>
+
+                        <TextBlock Grid.Row="2" Text="EC: 0xD2=0xC4 • Fan: Auto Boost • Güç: Yüksek" FontSize="10.5" Foreground="{StaticResource TextMuted}"/>
+                    </Grid>
+                </Border>
+
+                <!-- CARD 4: Super Battery -->
+                <Border x:Name="CardSuperBattery" Grid.Row="1" Grid.Column="1" 
+                        Background="{StaticResource BgCard}" 
+                        BorderBrush="{StaticResource BorderSubtle}" 
+                        BorderThickness="1" 
+                        CornerRadius="8" 
+                        Margin="6,6,0,0"
+                        Cursor="Hand"
+                        MouseLeftButtonUp="Card_Click"
+                        Tag="SuperBattery">
+                    <Grid Margin="16,13">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Data="M 4 6 C 4 4.9 4.9 4 6 4 L 16 4 C 17.1 4 18 4.9 18 6 L 18 18 C 18 19.1 17.1 20 16 20 L 6 20 C 4.9 20 4 19.1 4 18 Z M 9 2 L 13 2" 
+                                      Stroke="{StaticResource TextSecondary}" StrokeThickness="1.8" 
+                                      Width="16" Height="16" Stretch="Uniform" 
+                                      Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="Super Battery" FontWeight="SemiBold" FontSize="14" Foreground="{StaticResource TextPrimary}"/>
+                            </StackPanel>
+                            <Border x:Name="BadgeSuperBattery" HorizontalAlignment="Right" Background="{StaticResource AccentBlue}" CornerRadius="4" Padding="6,2" Visibility="Collapsed">
+                                <TextBlock Text="ACTIVE" FontSize="9.5" FontWeight="Bold" Foreground="#FFFFFF"/>
+                            </Border>
+                        </Grid>
+
+                        <TextBlock Grid.Row="1" Text="Maksimum pil süresi. Ekran 60 Hz'e indirilir, agresif güç tasarrufu uygulanır." 
+                                   Foreground="{StaticResource TextSecondary}" FontSize="11.5" TextWrapping="Wrap" Margin="0,6,0,0"/>
+
+                        <TextBlock Grid.Row="2" Text="EC: 0xD2=0xC6 • Ekran: 60 Hz" FontSize="10.5" Foreground="{StaticResource TextMuted}"/>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <!-- 3. PIL SAĞLIĞI VE GPU MUX SWITCH KONTROL PANELİ (2. Kısım) -->
+            <Border Grid.Row="3" Background="{StaticResource BgSurface}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="14,12" Margin="0,12,0,0">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Battery Charge Limit Section -->
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="PİL ŞARJ LİMİTİ (BATTERY MASTER)" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}"/>
+                        <TextBlock Text="Sürekli prizde kullanımda pilin şişmesini ve yıpranmasını önler." FontSize="11" Foreground="{StaticResource TextSecondary}" Margin="0,2,0,8"/>
+                        <StackPanel Orientation="Horizontal">
+                            <Button x:Name="BtnBat60" Content="%60 (Maks Koruma)" Style="{StaticResource PillBtn}" Margin="0,0,6,0" Click="BtnBatLimit_Click" Tag="60"/>
+                            <Button x:Name="BtnBat80" Content="%80 (Dengeli)" Style="{StaticResource PillBtn}" Margin="0,0,6,0" Click="BtnBatLimit_Click" Tag="80"/>
+                            <Button x:Name="BtnBat100" Content="%100 (Tam)" Style="{StaticResource PillBtn}" Click="BtnBatLimit_Click" Tag="100"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- Divider -->
+                    <Rectangle Grid.Column="1" Width="1" Fill="{StaticResource BorderSubtle}" Margin="16,0"/>
+
+                    <!-- GPU MUX Switch Section -->
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                        <TextBlock Text="EKRAN KARTI ÇALIŞMA MODU (MUX)" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}"/>
+                        <TextBlock Text="NVIDIA Advanced Optimus (MSHybrid Dinamik Mod)" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" Margin="0,3,0,2"/>
+                        <TextBlock Text="Oyunlarda harici RTX GPU, masaüstünde Intel iGPU otomatik devreye girer." FontSize="11" Foreground="{StaticResource TextSecondary}"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- 4. BOTTOM STATUS FOOTER -->
+            <Grid Grid.Row="4" Margin="0,12,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Ellipse x:Name="DotStatus" Width="8" Height="8" Fill="{StaticResource StatusSuccess}" Margin="0,0,6,0"/>
+                    <TextBlock x:Name="TxtFooterFeedback" Text="Bağlı ve hazır." FontSize="11.5" Foreground="{StaticResource TextSecondary}"/>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock x:Name="TxtLiveEc" 
+                               Text="EC: 0xD2=-- 0xD4=-- 0xD7=--" 
+                               FontSize="11.5" 
+                               FontFamily="Consolas, monospace"
+                               Foreground="{StaticResource TextSecondary}" 
+                               VerticalAlignment="Center"/>
+                </StackPanel>
+            </Grid>
+        </Grid>
+    </Border>
+</Window>
