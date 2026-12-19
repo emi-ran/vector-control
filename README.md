@@ -4,6 +4,16 @@ Hafif, modern ve MSI Center arka plan yükünü ortadan kaldıran MSI Vector 16 
 
 ---
 
+## Güncel Rust/Tauri sürümü
+
+[GitHub Releases](https://github.com/emi-ran/vector-control/releases) üzerinden ön sürüm paketlerine ulaşılabilir. Etiketle tetiklenen CI, Linux ve Windows derlemeleri başarılı olduğunda ön sürümü yayınlar; Rust derleme önbelleği sonraki çalışmalarda yeniden kullanılır. İlk çalışma soğuk önbellekle başlar.
+
+Depoda Windows ve Linux için Rust/Tauri arayüzü ve Rust CLI bulunur. Linux için bağımlılıklar, derleme, polkit yetkisi ve sistem tepsisi kullanımı [Linux rehberinde](linux/README_LINUX.md) anlatılır. Bu sürümde EC ve UEFI erişimi yalnızca `MS-15M1` anakartına açıktır; firmware uyumluluğu ayrıca değerlendirilmelidir.
+
+Aşağıdaki mimari ve `dotnet` derleme bölümleri depodaki eski Windows WPF uygulamasını anlatır; Rust/Tauri derleme adımları değildir.
+
+---
+
 ## 1. Donanım Mimarisi ve Kök Neden Analizi
 
 ### Klavye Aydınlatması (SteelSeries RGB)
@@ -33,7 +43,7 @@ Hafif, modern ve MSI Center arka plan yükünü ortadan kaldıran MSI Vector 16 
 
 ---
 
-## 2. Proje Yapısı
+## 2. Eski Windows WPF Proje Yapısı
 
 ```
 MSICenter/
@@ -50,7 +60,7 @@ MSICenter/
 
 ---
 
-## 3. Derleme ve Çalıştırma
+## 3. Eski Windows WPF Derleme ve Çalıştırma
 
 ### Gereksinimler
 - Windows 10 / 11 (64-bit)

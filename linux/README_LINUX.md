@@ -1,98 +1,60 @@
-# Vector Control - Linux Sürümü (Kali Linux / Debian / Ubuntu)
+# Vector Control — Linux
 
-MSI Vector 16 HX (MS-15M1 / E15M1IMS) ve benzeri 13./14. Nesil MSI laptoplar için geliştirilmiş, **resmi MSI Center gereksinimini tamamen ortadan kaldıran** yerel Linux yönetim aracı.
+Bu rehber, depodaki Rust/Tauri arayüzünü ve Rust CLI aracını anlatır. EC ve UEFI erişimi yalnızca anakart modeli `MS-15M1` olarak okunursa etkinleştirilir. Anakart eşleşmesi, her BIOS/EC firmware sürümünün uyumlu olduğunu garanti etmez.
 
----
+## Gereksinimler
 
-## 🚀 Özellikler
+- Linux, Rust ve Cargo; grafik arayüz için GTK 3, WebKitGTK 4.1, Ayatana AppIndicator ve librsvg geliştirme dosyaları.
+- `pkexec` ve oturumda çalışan bir polkit kimlik doğrulama aracısı; ayrıca sistem tepsisi desteği olan bir masaüstü paneli.
+- EC erişimi için `ec_sys`, debugfs ve uygun çekirdek/firmware desteği. GPU modu UEFI değişkenlerine erişim gerektirir.
+- Güç profilleri için `powerprofilesctl`; ekran yenileme işlemleri mevcut uygulamada `xrandr` kullanır ve Wayland uyumluluğu doğrulanmamıştır.
 
-- **MSI Center Bağımsızlığı:** Linux üzerinde hiçbir resmi MSI yazılımı olmamasına rağmen donanımı tam kapasite yönetir.
-- **Canlı Donanım Telemetrisi:** CPU & GPU gerçek sıcaklıkları, fan devirleri (RPM), pil şarj durumu.
-- **Performans Profilleri:**
-  - `extreme` (0xC4): Maksimum PL1/PL2 güç bütçesi, dinamik auto boost fan.
-  - `balanced` (0xC1): Günlük denge, otomatik termal eğri, frekans ölçekleme.
-  - `silent` (0xC2): Kısıtlı güç bütçesi, fısıltı sessizliğinde akustik eğri.
-  - `battery` (0xC6): Agresif tasarruf modu + ekranı 60 Hz'e sabitleme.
-- **Pil Şarj Koruma Limiti (Battery Master):**
-  - `%60` (Maksimum koruma / Prizde sürekli kullanım)
-  - `%80` (Dengeli)
-  - `%100` (Tam kapasite)
-- **Cooler Boost Desteği:** Tek komutla fanları %100 tam devire kilitleme.
-- **Çift Arayüz:** Hem terminal severler için renkli **CLI**, hem de masaüstü için koyu temalı **GUI**.
-
----
-
-## 🛠️ Kurulum (Kali Linux / Debian / Ubuntu)
-
-Linux terminalinizi açın ve bu klasörün içine girip tek komutla kurun:
+Arch/Omarchy üzerinde gerekli paketler için örnek:
 
 ```bash
-cd linux/
-sudo chmod +x install.sh
-sudo ./install.sh
+sudo pacman -S --needed base-devel rust gtk3 webkit2gtk-4.1 libayatana-appindicator librsvg polkit hyprpolkitagent
+systemctl --user start hyprpolkitagent
 ```
 
-Kurulum betiği şunları otomatik olarak yapar:
-1. Gerekli kütüphaneleri (`python3-tk`, `x11-xserver-utils`, `power-profiles-daemon`) yükler.
-2. Çekirdeğin EC okuma/yazma modülünü (`ec_sys write_support=1`) yapılandırır ve açılışa ekler.
-3. `/usr/local/bin/vector-control` ve `vector-control-gui` komutlarını global olarak sisteme tanıtır.
-4. Kali uygulama menüsüne "Vector Control" simgesini ekler.
+`hyprpolkitagent` Hyprland için bir seçenektir; başka bir polkit aracısı zaten çalışıyorsa ayrıca gerekmez. Bu örnek aracı yalnızca mevcut oturumda başlatır. Kalıcı otomatik başlatma, oturum yöneticisinin yapılandırmasına bağlıdır. Rust mise ile yönetiliyorsa ayrıca sistem Rust paketi kurmak yerine mevcut sürümünüzü etkinleştirebilirsiniz.
 
----
+Debian/Ubuntu üzerinde CI derlemesi şu geliştirme paketlerini kullanır:
 
-## 💻 Kullanım Rehberi
-
-### 1. Terminal (CLI) Kullanımı
-
-#### Mevcut Durumu Görme
 ```bash
-sudo vector-control status
+sudo apt-get install build-essential libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
 ```
 
-#### Canlı İzleme (1 saniyelik aralıklarla otomatik tazelenen panel)
+Ayrıca Rust/Cargo ve çalışan bir polkit aracı gerekir. Dağıtım sürümüne göre paket adları veya kullanılabilirlik değişebilir.
+
+## Derleme ve başlatma
+
+Depo kökünden:
+
 ```bash
-sudo vector-control watch
+cargo build --release --locked -p vc-gui -p vc-cli
+./target/release/vector-control
 ```
 
-#### Profil Değiştirme
+Grafik arayüzünü **sudo ile başlatmayın**: pencere ve sistem tepsisi normal kullanıcı oturumunda çalışır. Uygulama, EC ve UEFI işlemleri için `pkexec` ile ayrı bir donanım yardımcısı açar ve yönetici kimlik doğrulaması ister. Yardımcı yalnız uygulamanın kullandığı EC adresleri ve GPU modu işlemlerini sunar. Yetki reddedilir veya yardımcı başlatılamazsa donanım erişimi kullanılamaz; yeniden denemek için uygulamayı kapatıp tekrar açın.
+
+Çarpı düğmesi pencereyi gizler. Sistem tepsisi simgesine sol tıklamak veya menüden **Kontrol Panelini Aç** seçeneğini seçmek pencereyi geri getirir; menüdeki **Çıkış** uygulamayı kapatır. Tepsi desteği ve polkit aracısı olmayan oturumlarda bu akış çalışmayabilir.
+
+Terminal sürümünün konumu `target/release/vector-control-cli` dosyasıdır. CLI doğrudan donanım erişimi kullandığı için yetki gerektirebilir:
+
 ```bash
-sudo vector-control profile extreme    # Tam Güç (0xC4)
-sudo vector-control profile balanced   # Dengeli (0xC1)
-sudo vector-control profile silent     # Sessiz (0xC2)
-sudo vector-control profile battery    # Pil Tasarrufu + 60 Hz
+sudo ./target/release/vector-control-cli status
+sudo ./target/release/vector-control-cli profile balanced
+sudo ./target/release/vector-control-cli battery 80
 ```
 
-#### Pil Şarj Eşiğini Ayarlama
-```bash
-sudo vector-control battery 60         # Pili %60'ta durdurur
-sudo vector-control battery 80         # Pili %80'de durdurur
-sudo vector-control battery 100        # Pili %100'e kadar doldurur
-```
+CLI diğer komutları argümansız veya geçersiz komutla çağrıldığında gösterir. GUI ve CLI derlemesi sistem geneline kurulum veya masaüstü kısayolu oluşturmaz.
 
-#### Cooler Boost (Maksimum Fan Devri)
-```bash
-sudo vector-control boost on           # Fanları tam devire çıkarır
-sudo vector-control boost off          # Normale döndürür
-```
+## Donanım notları
 
----
+Rust sürümü EC erişimi için `/sys/kernel/debug/ec/ec0/io` kullanır ve gerekirse `ec_sys write_support=1` yüklemeyi dener. İlgili register'lar profil için `0xD2`–`0xD4`, pil limiti için `0xD7`, Cooler Boost için `0x98` bit 7 (`0x80`) olarak tanımlanır. Bunlar kodun kullandığı değerlerdir; her firmware sürümünde davranışları doğrulanmış değildir.
 
-### 2. Grafik Arayüzü (GUI) Başlatma
+Wayland'da tepsiye dönüş, polkit kimlik doğrulaması, ekran yenileme hızı ve gerçek donanım işlemleri bu rehberin güncellendiği sırada uçtan uca doğrulanmamıştır.
 
-Masaüstünde koyu temalı pencereyi açmak için:
-```bash
-vector-control-gui
-```
-*(veya Kali Uygulama Menüsü > Ayarlar / Sistem > **Vector Control** simgesine tıklayın)*
+## Eski Python sürümü
 
----
-
-## 🔬 Donanım ve Çekirdek Notları
-
-- **EC Yolu:** Linux çekirdeğinde donanıma `/sys/kernel/debug/ec/ec0/io` dosyası üzerinden doğrudan erişilir (`debugfs`).
-- **Register Eşleşmesi:**
-  - `0xD2`: Shift Modu (`0xC4` Extreme, `0xC1` Balanced, `0xC2` Silent, `0xC6` Super Battery)
-  - `0xD4`: Fan Eğrisi Modu (`0x0D` Otomatik)
-  - `0xD7`: Pil Limiti (`0xBC`=%60, `0xD0`=%80, `0xE4`=%100)
-  - `0x98`: Cooler Boost (`0x02` Açık, `0x00` Kapalı)
-- **Linux Avantajı:** Windows'un aksine Linux'ta arka planda register'ları zorla ezen MSI Center servisleri bulunmadığı için atadığınız tüm profiller ve pil sınırları donanımda kusursuz şekilde sabit kalır.
+`linux/install.sh`, `linux/gui.py` ve `linux/vector_control.py` eski Python sürümüne aittir; yukarıdaki Rust uygulamasını kurmaz. Kurucu Debian tabanlı sistemlerde `/opt`, `/usr/local/bin` ve `/etc` altında sistem değişiklikleri yapar. Eski sürüm, Rust sürümündeki anakart modeli doğrulamasını içermez ve donanım register davranışı farklıdır. Bu nedenle güncel Rust sürümünün kurulum adımlarıyla karıştırılmamalıdır.

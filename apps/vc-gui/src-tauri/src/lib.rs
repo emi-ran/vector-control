@@ -5,7 +5,15 @@ use tauri::{
     Manager, State,
 };
 use vc_core::{ApplyResult, GpuMode, GpuStatus, Profile, Telemetry};
+#[cfg(target_os = "linux")]
+mod linux_helper;
+#[cfg(target_os = "linux")]
+use linux_helper::Session as DefaultController;
+#[cfg(not(target_os = "linux"))]
 use vc_platform::{create_default_controller, get_gpu_status as read_gpu_status, set_gpu_mode as write_gpu_mode, DefaultController};
+
+#[cfg(target_os = "linux")]
+pub fn run_hardware_helper() { linux_helper::run_helper(); }
 
 struct AppState {
     controller: Mutex<DefaultController>,
@@ -36,17 +44,26 @@ fn set_cooler_boost(state: State<'_, AppState>, enable: bool) -> Result<u8, Stri
 }
 
 #[tauri::command]
-fn get_gpu_status() -> GpuStatus {
-    read_gpu_status()
+fn get_gpu_status(state: State<'_, AppState>) -> GpuStatus {
+    #[cfg(target_os = "linux")]
+    { match state.controller.lock() { Ok(mut c) => c.gpu_status(), Err(e) => GpuStatus { error: Some(e.to_string()), ..Default::default() } } }
+    #[cfg(not(target_os = "linux"))]
+    { let _ = state; read_gpu_status() }
 }
 
 #[tauri::command]
-fn set_gpu_mode(mode: GpuMode) -> Result<u8, String> {
-    write_gpu_mode(mode).map_err(|e| e.to_string())
+fn set_gpu_mode(state: State<'_, AppState>, mode: GpuMode) -> Result<u8, String> {
+    #[cfg(target_os = "linux")]
+    { state.controller.lock().map_err(|e| e.to_string())?.set_gpu(mode) }
+    #[cfg(not(target_os = "linux"))]
+    { let _ = state; write_gpu_mode(mode).map_err(|e| e.to_string()) }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(target_os = "linux")]
+    let mut controller = DefaultController::new();
+    #[cfg(not(target_os = "linux"))]
     let mut controller = create_default_controller();
     let _ = controller.connect();
 
@@ -78,6 +95,7 @@ pub fn run() {
 
             let mut tray_builder = TrayIconBuilder::new()
                 .tooltip("Vector Control")
+                .show_menu_on_left_click(false)
                 .menu(&menu);
             if let Some(icon) = app.default_window_icon() {
                 tray_builder = tray_builder.icon(icon.clone());
