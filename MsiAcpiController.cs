@@ -46,9 +46,20 @@ namespace VectorControl
         public int CpuRpm { get; set; }
         public int GpuRpm { get; set; }
         public int BatteryLimit { get; set; } // 60, 80, 100
+        public byte BatteryLimitRaw { get; set; } // actual EC 0xD7 byte
+        public bool CoolerBoostEnabled { get; set; }
+        public byte CoolerBoostRaw { get; set; } // actual EC 0x98 byte
         public bool BacklightEnabled { get; set; }
         public int BatteryPercent { get; set; }
+        public bool PowerOnline { get; set; }
         public bool IsCharging { get; set; }
+        public bool IsDischarging { get; set; }
+        public int ChargeRateMw { get; set; }
+        public int DischargeRateMw { get; set; }
+        public int RemainingCapacityMwh { get; set; }
+        public int FullChargedCapacityMwh { get; set; }
+        public int BatteryVoltageMv { get; set; }
+        public bool HasDetailedBatteryTelemetry { get; set; }
         public string GpuMode { get; set; } = "MSHybrid (Optimus)";
     }
 
@@ -58,6 +69,7 @@ namespace VectorControl
         private readonly IKeyboardLightingService _keyboard;
         private readonly IPowerSchemeManager _power;
         private readonly IDisplayRefreshRateManager _display;
+        private readonly IBatteryTelemetryProvider _battery;
         private readonly object _lock = new();
 
         public bool IsConnected => _ec.IsConnected;
@@ -139,7 +151,7 @@ namespace VectorControl
         };
 
         public MsiAcpiController()
-            : this(null, null, null, null)
+            : this(null, null, null, null, null)
         {
         }
 
@@ -147,12 +159,14 @@ namespace VectorControl
             IEcAccess? ecAccess = null,
             IKeyboardLightingService? keyboardService = null,
             IPowerSchemeManager? powerManager = null,
-            IDisplayRefreshRateManager? displayManager = null)
+            IDisplayRefreshRateManager? displayManager = null,
+            IBatteryTelemetryProvider? batteryProvider = null)
         {
             _ec = ecAccess ?? new WmiEcAccess();
             _keyboard = keyboardService ?? new SteelSeriesKeyboardLightingService();
             _power = powerManager ?? new WindowsPowerSchemeManager();
             _display = displayManager ?? new WindowsDisplayRefreshRateManager();
+            _battery = batteryProvider ?? new WmiBatteryTelemetryProvider();
         }
 
         public bool Connect()
@@ -231,20 +245,74 @@ namespace VectorControl
 
         public int GetBatteryChargeLimit()
         {
+            byte val = GetBatteryChargeLimitRaw();
+            if (val == 0) return 100;
+            return ParseBatteryLimit(val);
+        }
+
+        public byte GetBatteryChargeLimitRaw()
+        {
             lock (_lock)
             {
                 try
                 {
-                    if (!EnsureConnected()) return 100;
-                    byte val = ReadEcByte(REG_BATTERY_LIMIT);
-                    int raw = val & 0x7F;
-                    if (raw <= 65 && raw >= 55) return 60;
-                    if (raw <= 85 && raw >= 75) return 80;
-                    return 100;
+                    if (!EnsureConnected()) return 0;
+                    return ReadEcByte(REG_BATTERY_LIMIT);
                 }
                 catch
                 {
-                    return 100;
+                    return 0;
+                }
+            }
+        }
+
+        private static int ParseBatteryLimit(byte val)
+        {
+            int raw = val & 0x7F;
+            if (raw <= 65 && raw >= 55) return 60;
+            if (raw <= 85 && raw >= 75) return 80;
+            return 100;
+        }
+
+        public bool GetCoolerBoost()
+        {
+            return (GetCoolerBoostRaw() & 0x02) != 0;
+        }
+
+        public byte GetCoolerBoostRaw()
+        {
+            lock (_lock)
+            {
+                try
+                {
+                    if (!EnsureConnected()) return 0;
+                    return ReadEcByte(REG_COOLER_BOOST);
+                }
+                catch
+                {
+                    return 0;
+                }
+            }
+        }
+
+        public bool SetCoolerBoost(bool enable, out byte verifiedRaw)
+        {
+            verifiedRaw = 0;
+            lock (_lock)
+            {
+                try
+                {
+                    if (!EnsureConnected()) return false;
+                    byte target = enable ? (byte)0x02 : (byte)0x00;
+                    WriteEcByte(REG_COOLER_BOOST, target);
+                    try { verifiedRaw = ReadEcByte(REG_COOLER_BOOST); } catch { verifiedRaw = target; }
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    LastError = $"Cooler Boost ayarlanamadı: {ex.Message}";
+                    Debug.WriteLine(LastError);
+                    return false;
                 }
             }
         }
@@ -321,10 +389,14 @@ namespace VectorControl
                         result.Warnings.Add("Klavye ışığı: SteelSeries USB (EC bypass atlandı)");
                     }
 
-                    // 5. Windows Güç Planı
+                    // 5. Windows Güç Planı (Power Saver planı bu sistemde yoksa Balanced'a düş)
                     if (_power.SetActiveScheme(info.WindowsPowerScheme, out var powerError))
                     {
                         result.AppliedActions.Add($"Windows Güç: {profile}");
+                    }
+                    else if (info.WindowsPowerScheme == GUID_POWER_SAVER && _power.SetActiveScheme(GUID_BALANCED, out _))
+                    {
+                        result.AppliedActions.Add("Windows Güç: Balanced (Power Saver yok)");
                     }
                     else
                     {
@@ -408,10 +480,41 @@ namespace VectorControl
                     catch { }
 
                     bool kbd = GetKeyboardBacklight();
-                    int batLimit = GetBatteryChargeLimit();
+                    byte batLimitRaw = 0;
+                    byte coolerBoostRaw = 0;
+                    try { batLimitRaw = ReadEcByte(REG_BATTERY_LIMIT); } catch { }
+                    try { coolerBoostRaw = ReadEcByte(REG_COOLER_BOOST); } catch { }
+                    int batLimit = batLimitRaw == 0 ? 100 : ParseBatteryLimit(batLimitRaw);
+                    bool coolerBoost = (coolerBoostRaw & 0x02) != 0;
 
-                    int batPercent = (int)(SystemInformation.PowerStatus.BatteryLifePercent * 100);
-                    bool isCharging = SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Online;
+                    int batPercent = (int)Math.Round(SystemInformation.PowerStatus.BatteryLifePercent * 100);
+                    bool powerOnline = SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Online;
+                    bool isCharging = powerOnline;
+                    bool isDischarging = !powerOnline;
+                    int chargeRateMw = 0;
+                    int dischargeRateMw = 0;
+                    int remainingMwh = 0;
+                    int fullMwh = 0;
+                    int voltageMv = 0;
+                    bool hasDetailed = false;
+
+                    var liveBat = _battery.Read();
+                    if (liveBat.Available)
+                    {
+                        hasDetailed = true;
+                        powerOnline = liveBat.PowerOnline;
+                        isCharging = liveBat.Charging;
+                        isDischarging = liveBat.Discharging;
+                        chargeRateMw = liveBat.ChargeRateMw;
+                        dischargeRateMw = liveBat.DischargeRateMw;
+                        remainingMwh = liveBat.RemainingCapacityMwh;
+                        fullMwh = liveBat.FullChargedCapacityMwh;
+                        voltageMv = liveBat.VoltageMv;
+                        if (fullMwh > 0 && remainingMwh >= 0)
+                        {
+                            batPercent = Math.Clamp((int)Math.Round(remainingMwh * 100.0 / fullMwh), 0, 100);
+                        }
+                    }
 
                     return new HardwareTelemetry
                     {
@@ -423,8 +526,19 @@ namespace VectorControl
                         GpuRpm = gpuRpm,
                         BacklightEnabled = kbd,
                         BatteryLimit = batLimit,
+                        BatteryLimitRaw = batLimitRaw,
+                        CoolerBoostEnabled = coolerBoost,
+                        CoolerBoostRaw = coolerBoostRaw,
                         BatteryPercent = batPercent,
-                        IsCharging = isCharging
+                        PowerOnline = powerOnline,
+                        IsCharging = isCharging,
+                        IsDischarging = isDischarging,
+                        ChargeRateMw = chargeRateMw,
+                        DischargeRateMw = dischargeRateMw,
+                        RemainingCapacityMwh = remainingMwh,
+                        FullChargedCapacityMwh = fullMwh,
+                        BatteryVoltageMv = voltageMv,
+                        HasDetailedBatteryTelemetry = hasDetailed
                     };
                 }
                 catch
@@ -451,7 +565,7 @@ namespace VectorControl
                         return MsiProfile.SuperBattery;
                     if (shift == 0xC2)
                         return MsiProfile.Silent;
-                    if (shift == 0xC1)
+                    if (shift == 0xC1 && (fan == 0x0D || fan == 0x1D))
                         return MsiProfile.Balanced;
 
                     return null;

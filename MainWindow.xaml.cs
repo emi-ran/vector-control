@@ -21,9 +21,13 @@ namespace VectorControl
         private readonly SolidColorBrush _brushBorderDefault;
         private readonly SolidColorBrush _brushBorderActive;
         private readonly SolidColorBrush _brushSuccess;
+        private readonly SolidColorBrush _brushWarning;
         private readonly SolidColorBrush _brushError;
         private readonly SolidColorBrush _brushAccent;
         private readonly SolidColorBrush _brushPillDefault;
+        private readonly SolidColorBrush _brushMuted;
+        private HardwareTelemetry? _lastTelemetry;
+        private bool _coolerBoostOn;
 
         public MainWindow()
         {
@@ -33,9 +37,11 @@ namespace VectorControl
             _brushBorderDefault = (SolidColorBrush)FindResource("BorderSubtle");
             _brushBorderActive = (SolidColorBrush)FindResource("BorderActive");
             _brushSuccess = (SolidColorBrush)FindResource("StatusSuccess");
+            _brushWarning = (SolidColorBrush)FindResource("StatusWarning");
             _brushError = (SolidColorBrush)FindResource("StatusError");
             _brushAccent = (SolidColorBrush)FindResource("AccentBlue");
-            _brushPillDefault = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x1E, 0x1E, 0x28));
+            _brushMuted = (SolidColorBrush)FindResource("TextMuted");
+            _brushPillDefault = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x1C, 0x1C, 0x26));
 
             _controller = new MsiAcpiController();
 
@@ -98,6 +104,7 @@ namespace VectorControl
 
             var t = _controller.GetTelemetry();
             if (t == null) return;
+            _lastTelemetry = t;
 
             // 1. CPU Telemetry
             TxtCpuTemp.Text = t.CpuTemp > 0 ? $"{t.CpuTemp} °C" : "-- °C";
@@ -107,9 +114,8 @@ namespace VectorControl
             TxtGpuTemp.Text = t.GpuTemp > 0 ? $"{t.GpuTemp} °C" : "-- °C";
             TxtGpuRpm.Text = t.GpuRpm > 0 ? $" • {t.GpuRpm} RPM" : " • Sessiz";
 
-            // 3. Battery Telemetry
-            TxtBatteryPercent.Text = $"{t.BatteryPercent} %";
-            TxtBatteryState.Text = t.IsCharging ? " • Prizde" : " • Pilde";
+            // 3. Battery Telemetry (Real WMI Charging/Threshold Status)
+            UpdateBatteryUi(t);
 
             // 4. Backlight Telemetry
             var kbdStatus = _controller.GetKeyboardLightingStatus();
@@ -119,8 +125,13 @@ namespace VectorControl
             // 5. Battery Charge Limit Buttons
             HighlightBatteryPill(t.BatteryLimit);
 
-            // 6. Live EC Register Readout
-            TxtLiveEc.Text = $"EC: 0xD2=0x{t.ShiftMode:X2} 0xD4=0x{t.FanMode:X2} 0xD7=0x{(t.BatteryLimit == 60 ? "BC" : t.BatteryLimit == 80 ? "D0" : "E4")}";
+            // 5b. Cooler Boost Toggle Button
+            _coolerBoostOn = t.CoolerBoostEnabled;
+            UpdateCoolerBoostUi(_coolerBoostOn);
+
+            // 6. Live EC Register Readout (Actual raw 0xD7 & 0x98 bytes)
+            string d7Str = t.BatteryLimitRaw != 0 ? $"0x{t.BatteryLimitRaw:X2}" : "--";
+            TxtLiveEc.Text = $"EC: 0xD2=0x{t.ShiftMode:X2} 0xD4=0x{t.FanMode:X2} 0xD7={d7Str} 0x98=0x{t.CoolerBoostRaw:X2}";
 
             // 7. Sync Profile Card if changed
             var active = _controller.GetActiveProfile();
@@ -134,6 +145,135 @@ namespace VectorControl
                 {
                     ResetAllProfileCards();
                 }
+            }
+        }
+
+        private void UpdateBatteryUi(HardwareTelemetry t)
+        {
+            TxtBatteryPercent.Text = $"{t.BatteryPercent} %";
+
+            double chargeW = t.ChargeRateMw / 1000.0;
+            double dischargeW = t.DischargeRateMw / 1000.0;
+            double remWh = t.RemainingCapacityMwh / 1000.0;
+            double fullWh = t.FullChargedCapacityMwh / 1000.0;
+            double volts = t.BatteryVoltageMv / 1000.0;
+
+            bool atThreshold = t.PowerOnline
+                && !t.IsCharging
+                && !t.IsDischarging
+                && t.BatteryLimit < 100
+                && t.BatteryPercent >= t.BatteryLimit - 5;
+
+            bool isFull = t.PowerOnline
+                && !t.IsCharging
+                && !t.IsDischarging
+                && t.BatteryPercent >= 98;
+
+            string tileState;
+            string badgeText;
+            SolidColorBrush stateBrush;
+            SolidColorBrush badgeBg;
+            SolidColorBrush badgeFg;
+            string wattStr;
+
+            if (t.IsCharging && chargeW > 0.1)
+            {
+                tileState = "Şarj Oluyor";
+                badgeText = $"Şarj Oluyor (+{chargeW:0.0} W)";
+                stateBrush = _brushAccent;
+                badgeBg = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x17, 0x25, 0x40));
+                badgeFg = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x60, 0xA5, 0xFA));
+                wattStr = $"+{chargeW:0.0} W";
+            }
+            else if (t.IsCharging)
+            {
+                tileState = "Şarj Oluyor";
+                badgeText = "Şarj Oluyor";
+                stateBrush = _brushAccent;
+                badgeBg = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x17, 0x25, 0x40));
+                badgeFg = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x60, 0xA5, 0xFA));
+                wattStr = t.HasDetailedBatteryTelemetry ? "0.0 W" : "-- W";
+            }
+            else if (atThreshold)
+            {
+                tileState = "Limitte";
+                badgeText = "Eşikte • Şarj Almıyor";
+                stateBrush = _brushSuccess;
+                badgeBg = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x11, 0x2A, 0x22));
+                badgeFg = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x34, 0xD3, 0x99));
+                wattStr = "0.0 W";
+            }
+            else if (isFull)
+            {
+                tileState = "Dolu";
+                badgeText = "Dolu • Prizde";
+                stateBrush = _brushSuccess;
+                badgeBg = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x11, 0x2A, 0x22));
+                badgeFg = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x34, 0xD3, 0x99));
+                wattStr = "0.0 W";
+            }
+            else if (t.IsDischarging || !t.PowerOnline)
+            {
+                tileState = "Pilde";
+                badgeText = dischargeW > 0.1 ? $"Deşarj (-{dischargeW:0.0} W)" : "Pilde Kullanılıyor";
+                stateBrush = _brushWarning;
+                badgeBg = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x2E, 0x22, 0x0E));
+                badgeFg = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFB, 0xBF, 0x24));
+                wattStr = dischargeW > 0.1 ? $"-{dischargeW:0.0} W" : (t.HasDetailedBatteryTelemetry ? "0.0 W" : "-- W");
+            }
+            else
+            {
+                tileState = "Prizde";
+                badgeText = "Prizde • Bekliyor";
+                stateBrush = _brushMuted;
+                badgeBg = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x1E, 0x1E, 0x28));
+                badgeFg = (SolidColorBrush)FindResource("TextSecondary");
+                wattStr = t.HasDetailedBatteryTelemetry ? "0.0 W" : "-- W";
+            }
+
+            DotBatteryState.Fill = stateBrush;
+            TxtBatteryState.Text = tileState;
+
+            BadgeBatteryCharge.Background = badgeBg;
+            BadgeBatteryCharge.BorderBrush = stateBrush;
+            TxtBatteryChargeBadge.Text = badgeText;
+            TxtBatteryChargeBadge.Foreground = badgeFg;
+
+            BatteryBarFill.Background = stateBrush;
+
+            if (fullWh > 0)
+            {
+                string voltPart = volts > 1.0 ? $" • {volts:0.0} V" : string.Empty;
+                TxtBatteryMetrics.Text = $"{t.BatteryPercent}% • {wattStr} • {remWh:0.0}/{fullWh:0.0} Wh{voltPart}";
+            }
+            else
+            {
+                TxtBatteryMetrics.Text = $"{t.BatteryPercent}% • {wattStr}";
+            }
+
+            TxtBatteryThresholdInfo.Text = $"Limit: %{t.BatteryLimit}";
+            UpdateBatteryBarGeometry(t.BatteryPercent, t.BatteryLimit);
+        }
+
+        private void UpdateBatteryBarGeometry(int percent, int limit)
+        {
+            double width = BatteryBarHost.ActualWidth;
+            if (width <= 0) return;
+
+            double clampedPct = Math.Clamp(percent, 0, 100);
+            BatteryBarFill.Width = width * (clampedPct / 100.0);
+
+            double clampedLimit = Math.Clamp(limit, 0, 100);
+            double markerX = width * (clampedLimit / 100.0) - (BatteryLimitMarker.Width / 2.0);
+            markerX = Math.Clamp(markerX, 0, Math.Max(0, width - BatteryLimitMarker.Width));
+            BatteryLimitMarker.Margin = new Thickness(markerX, -2, 0, -2);
+        }
+
+        private void BatteryBarHost_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            if (_lastTelemetry != null)
+            {
+                UpdateBatteryBarGeometry(_lastTelemetry.BatteryPercent, _lastTelemetry.BatteryLimit);
             }
         }
 
@@ -204,6 +344,10 @@ namespace VectorControl
                 contextMenu.Items.Add(itemBat100);
                 contextMenu.Items.Add(new Forms.ToolStripSeparator());
 
+                var itemBoost = new Forms.ToolStripMenuItem("Cooler Boost Aç / Kapat", null, (s, e) => Dispatcher.Invoke(ToggleCoolerBoost));
+                contextMenu.Items.Add(itemBoost);
+                contextMenu.Items.Add(new Forms.ToolStripSeparator());
+
                 var itemOpen = new Forms.ToolStripMenuItem("Kontrol Panelini Aç", null, (s, e) => RestoreWindow());
                 var itemExit = new Forms.ToolStripMenuItem("Çıkış", null, (s, e) => FullyExit());
 
@@ -261,9 +405,54 @@ namespace VectorControl
         private void ApplyBatLimit(int limit)
         {
             _controller.SetBatteryChargeLimit(limit);
+            byte verifiedRaw = _controller.GetBatteryChargeLimitRaw();
             HighlightBatteryPill(limit);
-            TxtFooterFeedback.Text = $"Pil şarj limiti %{limit} olarak ayarlandı (EC 0xD7 yazıldı).";
+            string verifyText = verifiedRaw != 0 ? $"0xD7=0x{verifiedRaw:X2}" : "0xD7 okunamadı";
+            TxtFooterFeedback.Text = $"Pil şarj limiti %{limit} olarak ayarlandı ({verifyText}).";
             UpdateTelemetry();
+        }
+
+        private void BtnCoolerBoost_Click(object sender, RoutedEventArgs e)
+        {
+            ToggleCoolerBoost();
+        }
+
+        private void ToggleCoolerBoost()
+        {
+            bool target = !_coolerBoostOn;
+            if (_controller.SetCoolerBoost(target, out byte verifiedRaw))
+            {
+                _coolerBoostOn = (verifiedRaw & 0x02) != 0;
+                UpdateCoolerBoostUi(_coolerBoostOn);
+                TxtFooterFeedback.Text = _coolerBoostOn
+                    ? $"Cooler Boost açıldı (0x98=0x{verifiedRaw:X2})."
+                    : $"Cooler Boost kapatıldı (0x98=0x{verifiedRaw:X2}).";
+                UpdateTelemetry();
+            }
+            else
+            {
+                TxtFooterFeedback.Text = string.IsNullOrWhiteSpace(_controller.LastError)
+                    ? "Cooler Boost değiştirilemedi."
+                    : _controller.LastError;
+            }
+        }
+
+        private void UpdateCoolerBoostUi(bool enabled)
+        {
+            if (enabled)
+            {
+                BtnCoolerBoost.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x36, 0x16, 0x18));
+                BtnCoolerBoost.BorderBrush = _brushError;
+                BtnCoolerBoost.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFC, 0xA5, 0xA5));
+                TxtCoolerBoost.Text = "Cooler Boost: AÇIK";
+            }
+            else
+            {
+                BtnCoolerBoost.Background = _brushPillDefault;
+                BtnCoolerBoost.BorderBrush = _brushBorderDefault;
+                BtnCoolerBoost.Foreground = (SolidColorBrush)FindResource("TextSecondary");
+                TxtCoolerBoost.Text = "Cooler Boost";
+            }
         }
 
         private void BtnToggleBacklight_Click(object sender, RoutedEventArgs e)

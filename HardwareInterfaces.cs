@@ -502,4 +502,116 @@ namespace VectorControl
             return SetRefreshRate(BaselineRefreshRate, out error);
         }
     }
+
+    public class LiveBatteryStatus
+    {
+        public bool Available { get; init; }
+        public bool PowerOnline { get; init; }
+        public bool Charging { get; init; }
+        public bool Discharging { get; init; }
+        public int ChargeRateMw { get; init; }
+        public int DischargeRateMw { get; init; }
+        public int RemainingCapacityMwh { get; init; }
+        public int FullChargedCapacityMwh { get; init; }
+        public int VoltageMv { get; init; }
+    }
+
+    public interface IBatteryTelemetryProvider
+    {
+        LiveBatteryStatus Read();
+    }
+
+    public class WmiBatteryTelemetryProvider : IBatteryTelemetryProvider
+    {
+        private int _cachedFullCapacityMwh;
+        private DateTime _lastFullCapRead = DateTime.MinValue;
+
+        public LiveBatteryStatus Read()
+        {
+            try
+            {
+                bool powerOnline = false;
+                bool charging = false;
+                bool discharging = false;
+                int chargeRate = 0;
+                int dischargeRate = 0;
+                int remaining = 0;
+                int voltage = 0;
+                bool found = false;
+
+                using (var statusSearcher = new ManagementObjectSearcher(@"root\wmi", "SELECT PowerOnline, Charging, Discharging, ChargeRate, DischargeRate, RemainingCapacity, Voltage FROM BatteryStatus"))
+                {
+                    foreach (ManagementObject mo in statusSearcher.Get())
+                    {
+                        powerOnline = ToBool(mo["PowerOnline"]);
+                        charging = ToBool(mo["Charging"]);
+                        discharging = ToBool(mo["Discharging"]);
+                        chargeRate = ToInt(mo["ChargeRate"]);
+                        dischargeRate = ToInt(mo["DischargeRate"]);
+                        remaining = ToInt(mo["RemainingCapacity"]);
+                        voltage = ToInt(mo["Voltage"]);
+                        found = true;
+                        break;
+                    }
+                }
+
+                if ((DateTime.UtcNow - _lastFullCapRead).TotalSeconds > 30 || _cachedFullCapacityMwh <= 0)
+                {
+                    try
+                    {
+                        using var capSearcher = new ManagementObjectSearcher(@"root\wmi", "SELECT FullChargedCapacity FROM BatteryFullChargedCapacity");
+                        foreach (ManagementObject mo in capSearcher.Get())
+                        {
+                            _cachedFullCapacityMwh = ToInt(mo["FullChargedCapacity"]);
+                            _lastFullCapRead = DateTime.UtcNow;
+                            break;
+                        }
+                    }
+                    catch
+                    {
+                        // Keep previous cached value if any
+                    }
+                }
+
+                return new LiveBatteryStatus
+                {
+                    Available = found,
+                    PowerOnline = powerOnline,
+                    Charging = charging,
+                    Discharging = discharging,
+                    ChargeRateMw = chargeRate,
+                    DischargeRateMw = dischargeRate,
+                    RemainingCapacityMwh = remaining,
+                    FullChargedCapacityMwh = _cachedFullCapacityMwh,
+                    VoltageMv = voltage
+                };
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"Battery WMI query error: {ex.Message}");
+                return new LiveBatteryStatus { Available = false };
+            }
+        }
+
+        private static bool ToBool(object? value)
+        {
+            if (value is bool b) return b;
+            return false;
+        }
+
+        private static int ToInt(object? value)
+        {
+            if (value == null) return 0;
+            try
+            {
+                long v = Convert.ToInt64(value);
+                if (v < 0 || v > int.MaxValue) return 0;
+                return (int)v;
+            }
+            catch
+            {
+                return 0;
+            }
+        }
+    }
 }
