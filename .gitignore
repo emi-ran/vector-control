@@ -3,6 +3,8 @@
 [Oo]bj/
 [Pp]ublish/
 publish/
+target/
+apps/vc-gui/src-tauri/gen/
 TestResults/
 __pycache__/
 *.pyc

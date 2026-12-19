@@ -1,0 +1,19 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/vc-core",
+    "crates/vc-platform",
+    "crates/vc-cli",
+    "apps/vc-gui/src-tauri",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+authors = ["Emirhan"]
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"

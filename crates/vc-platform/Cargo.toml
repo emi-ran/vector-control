@@ -1,0 +1,22 @@
+[package]
+name = "vc-platform"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+vc-core = { path = "../vc-core" }
+serde.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_Com",
+    "Win32_System_Ole",
+    "Win32_System_Power",
+    "Win32_System_Registry",
+    "Win32_System_Rpc",
+    "Win32_System_Variant",
+    "Win32_System_Wmi",
+] }
