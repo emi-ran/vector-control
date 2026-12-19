@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>Vector Control</title>
+  <defs>
+    <linearGradient id="bg" x1="48" y1="32" x2="460" y2="480" gradientUnits="userSpaceOnUse"><stop stop-color="#222a40"/><stop offset=".48" stop-color="#101522"/><stop offset="1" stop-color="#080b13"/></linearGradient>
+    <linearGradient id="metal" x1="155" y1="115" x2="355" y2="410" gradientUnits="userSpaceOnUse"><stop stop-color="#f4f8ff"/><stop offset=".45" stop-color="#9eafc5"/><stop offset="1" stop-color="#e1e9f5"/></linearGradient>
+    <linearGradient id="red" x1="145" y1="122" x2="365" y2="393" gradientUnits="userSpaceOnUse"><stop stop-color="#ff8a83"/><stop offset=".35" stop-color="#ff4b50"/><stop offset="1" stop-color="#af142d"/></linearGradient>
+    <radialGradient id="glow"><stop stop-color="#fa3748" stop-opacity=".22"/><stop offset="1" stop-color="#fa3748" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect x="12" y="12" width="488" height="488" rx="116" fill="url(#bg)"/>
+  <rect x="13.5" y="13.5" width="485" height="485" rx="114.5" fill="none" stroke="#70819a" stroke-opacity=".28" stroke-width="3"/>
+  <circle cx="256" cy="256" r="207" fill="url(#glow)"/>
+  <circle cx="256" cy="256" r="156" fill="#090e19" stroke="#53647b" stroke-opacity=".45" stroke-width="3"/>
+  <circle cx="256" cy="256" r="140" fill="none" stroke="#ff5360" stroke-opacity=".22" stroke-width="2"/>
+  <path d="M256 120 A136 136 0 0 1 374 188" fill="none" stroke="url(#red)" stroke-width="7" stroke-linecap="round"/>
+  <path d="M374 324 A136 136 0 0 1 256 392" fill="none" stroke="#ff4b55" stroke-opacity=".5" stroke-width="7" stroke-linecap="round"/>
+  <path d="M138 324 A136 136 0 0 1 138 188" fill="none" stroke="#90a5bf" stroke-opacity=".35" stroke-width="7" stroke-linecap="round"/>
+  <g fill="url(#metal)" opacity=".95">
+    <path d="M251 245 C229 221 220 182 241 149 C247 140 259 139 265 149 C282 176 283 205 271 240 Z"/>
+    <path d="M251 245 C229 221 220 182 241 149 C247 140 259 139 265 149 C282 176 283 205 271 240 Z" transform="rotate(120 256 256)"/>
+    <path d="M251 245 C229 221 220 182 241 149 C247 140 259 139 265 149 C282 176 283 205 271 240 Z" transform="rotate(240 256 256)"/>
+  </g>
+  <circle cx="256" cy="256" r="27" fill="#111927" stroke="#aabbd0" stroke-width="3"/>
+  <circle cx="256" cy="256" r="12" fill="url(#red)"/>
+  <path d="M182 298 L202 298 L223 330 L256 277 L289 330 L310 298 L330 298 L292 360 L256 304 L220 360 Z" fill="url(#red)" stroke="#101522" stroke-width="7" stroke-linejoin="round" paint-order="stroke"/>
+</svg>
