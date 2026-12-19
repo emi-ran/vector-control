@@ -16,7 +16,7 @@ impl EcSysBackend {
     pub fn new() -> Self {
         let board_model = fs::read_to_string("/sys/class/dmi/id/board_name")
             .map(|s| s.trim().to_string())
-            .unwrap_or_else(|_| "MS-15M1".into());
+            .unwrap_or_else(|_| "Unknown".into());
         let bios_version = fs::read_to_string("/sys/class/dmi/id/bios_version")
             .map(|s| s.trim().to_string())
             .unwrap_or_else(|_| "Unknown".into());
@@ -40,6 +40,7 @@ impl Default for EcSysBackend {
 
 impl EcBackend for EcSysBackend {
     fn connect(&mut self) -> Result<(), VcError> {
+        crate::ensure_supported_board(&self.info.board_model)?;
         if !Path::new(EC_SYS_PATH).exists() {
             let _ = Command::new("modprobe")
                 .args(["ec_sys", "write_support=1"])
@@ -71,6 +72,7 @@ impl EcBackend for EcSysBackend {
     }
 
     fn read_byte(&mut self, addr: u8) -> Result<u8, VcError> {
+        crate::ensure_supported_board(&self.info.board_model)?;
         let mut f = OpenOptions::new()
             .read(true)
             .open(EC_SYS_PATH)
@@ -90,6 +92,7 @@ impl EcBackend for EcSysBackend {
     }
 
     fn write_byte(&mut self, addr: u8, value: u8) -> Result<(), VcError> {
+        crate::ensure_supported_board(&self.info.board_model)?;
         let mut f = OpenOptions::new()
             .read(true)
             .write(true)
@@ -258,6 +261,7 @@ impl DisplayManager for LinuxDisplayManager {
 
 /// Read-only access to MSI's UEFI variable `MsiDCVarData` via Linux efivarfs.
 pub fn read_uefi_gpu_var() -> Result<(Vec<u8>, u32), VcError> {
+    crate::ensure_supported_board(&EcSysBackend::new().info.board_model)?;
     let path = "/sys/firmware/efi/efivars/MsiDCVarData-dd96baaf-145e-4f56-b1cf-193256298e99";
     let raw = fs::read(path).map_err(|e| VcError::Io(format!("{path} okunamadı: {e}")))?;
     if raw.len() < 4 {
@@ -269,6 +273,7 @@ pub fn read_uefi_gpu_var() -> Result<(Vec<u8>, u32), VcError> {
 
 /// Safely updates bits 1:0 of offset 5 in `MsiDCVarData` via Linux efivarfs.
 pub fn write_uefi_gpu_var(mode: vc_core::GpuMode) -> Result<u8, VcError> {
+    crate::ensure_supported_board(&EcSysBackend::new().info.board_model)?;
     use vc_core::apply_gpu_mode_byte;
     let path = "/sys/firmware/efi/efivars/MsiDCVarData-dd96baaf-145e-4f56-b1cf-193256298e99";
     let (mut buf, attrs) = read_uefi_gpu_var()?;

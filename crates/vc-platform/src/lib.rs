@@ -1,5 +1,25 @@
 use vc_core::{BatteryProvider, DisplayManager, EcBackend, PowerManager, VectorController};
 
+pub(crate) fn ensure_supported_board(board: &str) -> Result<(), vc_core::VcError> {
+    if board.trim().eq_ignore_ascii_case("MS-15M1") {
+        Ok(())
+    } else {
+        Err(vc_core::VcError::Unsupported(format!("Bu cihaz desteklenmiyor veya modeli belirlenemedi ({board}). Yalnızca MS-15M1 desteklenir; donanım işlemi engellendi.")))
+    }
+}
+
+#[cfg(test)]
+mod compatibility_tests {
+    #[test]
+    fn only_the_known_board_is_allowed() {
+        assert!(super::ensure_supported_board("MS-15M1").is_ok());
+        assert!(super::ensure_supported_board(" ms-15m1 ").is_ok());
+        for board in ["", "Unknown", "MS-15M2", "MS-15M1X"] {
+            assert!(super::ensure_supported_board(board).is_err(), "{board}");
+        }
+    }
+}
+
 #[cfg(windows)]
 pub mod windows;
 #[cfg(target_os = "linux")]

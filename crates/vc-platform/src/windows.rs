@@ -242,7 +242,7 @@ unsafe impl Sync for WmiEcBackend {}
 impl WmiEcBackend {
     pub fn new() -> Self {
         let mut info = HardwareInfo {
-            board_model: "MS-15M1".into(),
+            board_model: "Unknown".into(),
             bios_version: "Unknown".into(),
             platform: "windows".into(),
         };
@@ -278,6 +278,7 @@ impl Default for WmiEcBackend {
 
 impl EcBackend for WmiEcBackend {
     fn connect(&mut self) -> Result<(), VcError> {
+        crate::ensure_supported_board(&self.info.board_model)?;
         let services = connect_wmi(r"root\wmi")?;
         let acpi_obj = query_first_object(&services, "SELECT * FROM MSI_ACPI")?;
         let path_str = get_string_prop(&acpi_obj, "__RELPATH")
@@ -314,6 +315,7 @@ impl EcBackend for WmiEcBackend {
     }
 
     fn read_byte(&mut self, addr: u8) -> Result<u8, VcError> {
+        crate::ensure_supported_board(&self.info.board_model)?;
         let services = self.services.as_ref().ok_or_else(|| VcError::Io("Bağlı değil.".into()))?;
         let acpi_path = self.acpi_path.as_ref().ok_or_else(|| VcError::Io("ACPI yolu yok.".into()))?;
         let acpi_class = self.acpi_class.as_ref().ok_or_else(|| VcError::Io("ACPI sınıfı yok.".into()))?;
@@ -364,6 +366,7 @@ impl EcBackend for WmiEcBackend {
     }
 
     fn write_byte(&mut self, addr: u8, value: u8) -> Result<(), VcError> {
+        crate::ensure_supported_board(&self.info.board_model)?;
         let services = self.services.as_ref().ok_or_else(|| VcError::Io("Bağlı değil.".into()))?;
         let acpi_path = self.acpi_path.as_ref().ok_or_else(|| VcError::Io("ACPI yolu yok.".into()))?;
         let acpi_class = self.acpi_class.as_ref().ok_or_else(|| VcError::Io("ACPI sınıfı yok.".into()))?;
@@ -603,6 +606,7 @@ impl DisplayManager for WindowsDisplayManager {
 
 /// Read-only access to MSI's UEFI variable `MsiDCVarData` ({DD96BAAF-145E-4F56-B1CF-193256298E99}).
 pub fn read_uefi_gpu_var() -> Result<(Vec<u8>, u32), VcError> {
+    crate::ensure_supported_board(&WmiEcBackend::new().info.board_model)?;
     use std::ffi::CString;
 
     #[repr(C)]
@@ -699,6 +703,7 @@ pub fn read_uefi_gpu_var() -> Result<(Vec<u8>, u32), VcError> {
 
 /// Safely updates bits 1:0 of offset 5 in `MsiDCVarData` while preserving all other bytes & attributes.
 pub fn write_uefi_gpu_var(mode: vc_core::GpuMode) -> Result<u8, VcError> {
+    crate::ensure_supported_board(&WmiEcBackend::new().info.board_model)?;
     use std::ffi::CString;
     use vc_core::apply_gpu_mode_byte;
 
