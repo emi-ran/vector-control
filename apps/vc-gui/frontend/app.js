@@ -161,8 +161,79 @@ el("btn-boost").addEventListener("click", async () => {
   }
 });
 
+let currentGpuMode = null;
+let pendingGpuMode = null;
+
+const GPU_LABELS = {
+  discrete: "Discrete",
+  "ms-hybrid": "MSHybrid",
+  integrated: "Integrated",
+};
+
+function renderGpu(g) {
+  const badge = el("gpu-raw-badge");
+  if (!g || !g.supported) {
+    badge.textContent = "Yok";
+    document.querySelectorAll(".gpu-opt").forEach((b) => b.classList.remove("active"));
+    return;
+  }
+  currentGpuMode = g.mode;
+  badge.textContent = `0x${g.raw_byte5.toString(16).toUpperCase().padStart(2, "0")}`;
+  document.querySelectorAll(".gpu-opt").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.gpu === g.mode);
+  });
+}
+
+async function pollGpu() {
+  try {
+    const g = await invoke("get_gpu_status");
+    renderGpu(g);
+  } catch (_) {}
+}
+
+function closeModal() {
+  pendingGpuMode = null;
+  el("modal-backdrop").hidden = true;
+}
+
+document.querySelectorAll(".gpu-opt").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const mode = btn.dataset.gpu;
+    if (mode === currentGpuMode) return;
+    pendingGpuMode = mode;
+    el("modal-desc").textContent =
+      `GPU modunu "${GPU_LABELS[mode]}" olarak ayarlamak üzeresin. Değişiklik yeniden başlatma sonrası geçerli olur.`;
+    el("modal-backdrop").hidden = false;
+  });
+});
+
+el("modal-cancel").addEventListener("click", closeModal);
+el("modal-backdrop").addEventListener("click", (e) => {
+  if (e.target === el("modal-backdrop")) closeModal();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !el("modal-backdrop").hidden) closeModal();
+});
+
+el("modal-confirm").addEventListener("click", async () => {
+  const mode = pendingGpuMode;
+  closeModal();
+  if (!mode) return;
+  try {
+    const raw5 = await invoke("set_gpu_mode", { mode });
+    setFooter(
+      `GPU modu ${GPU_LABELS[mode]} olarak ayarlandı (MsiDCVarData[5]=${hex2(raw5)}). Geçerli olması için yeniden başlatın.`,
+      true
+    );
+    await pollGpu();
+  } catch (err) {
+    setFooter(String(err), false);
+  }
+});
+
 el("btn-min").addEventListener("click", () => win.minimize());
 el("btn-close").addEventListener("click", () => win.hide());
 
 poll();
+pollGpu();
 setInterval(poll, 1500);

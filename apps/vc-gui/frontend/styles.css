@@ -219,7 +219,14 @@ html, body {
   color: var(--text-muted);
 }
 
-.battery-panel {
+.bottom-grid {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 10px;
+}
+
+.battery-panel,
+.gpu-panel {
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   border-radius: 9px;
@@ -227,7 +234,71 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 9px;
+  min-width: 0;
 }
+
+.gpu-panel {
+  justify-content: space-between;
+}
+
+.gpu-switch {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  background: #0f0f15;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 3px;
+  gap: 3px;
+}
+
+.gpu-opt {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 8px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.gpu-opt:hover { color: var(--text-primary); background: #1d1d28; }
+.gpu-opt.active { background: #1e293b; border-color: var(--accent-blue); color: #fff; }
+.gpu-opt.active[data-gpu="discrete"] { background: #36161c; border-color: #ef4444; color: #fecaca; }
+.gpu-opt.active[data-gpu="integrated"] { background: #112a22; border-color: var(--status-ok); color: #a7f3d0; }
+
+.gpu-foot {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10.5px;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(5, 5, 9, 0.72);
+  display: grid;
+  place-items: center;
+  z-index: 50;
+}
+
+.modal-backdrop[hidden] { display: none; }
+
+.modal {
+  width: 360px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.modal h3 { font-size: 14px; font-weight: 600; }
+.modal p { font-size: 12px; line-height: 1.5; color: var(--text-secondary); }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 
 .bat-head {
   display: flex;

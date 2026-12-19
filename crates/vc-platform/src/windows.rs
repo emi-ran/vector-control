@@ -600,3 +600,178 @@ impl DisplayManager for WindowsDisplayManager {
         Ok(Some(self.baseline))
     }
 }
+
+/// Read-only access to MSI's UEFI variable `MsiDCVarData` ({DD96BAAF-145E-4F56-B1CF-193256298E99}).
+pub fn read_uefi_gpu_var() -> Result<(Vec<u8>, u32), VcError> {
+    use std::ffi::CString;
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct Luid {
+        low_part: u32,
+        high_part: i32,
+    }
+
+    #[repr(C)]
+    struct LuidAndAttributes {
+        luid: Luid,
+        attributes: u32,
+    }
+
+    #[repr(C)]
+    struct TokenPrivileges {
+        privilege_count: u32,
+        privileges: [LuidAndAttributes; 1],
+    }
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetCurrentProcess() -> *mut c_void;
+        fn CloseHandle(h: *mut c_void) -> i32;
+        fn GetLastError() -> u32;
+        fn GetFirmwareEnvironmentVariableExA(
+            lp_name: *const u8,
+            lp_guid: *const u8,
+            p_buffer: *mut c_void,
+            n_size: u32,
+            pdw_attributes: *mut u32,
+        ) -> u32;
+    }
+
+    #[link(name = "advapi32")]
+    extern "system" {
+        fn OpenProcessToken(process: *mut c_void, desired_access: u32, token: *mut *mut c_void) -> i32;
+        fn LookupPrivilegeValueA(system_name: *const u8, name: *const u8, luid: *mut Luid) -> i32;
+        fn AdjustTokenPrivileges(
+            token: *mut c_void,
+            disable_all: i32,
+            new_state: *const TokenPrivileges,
+            buffer_len: u32,
+            prev_state: *mut c_void,
+            return_len: *mut u32,
+        ) -> i32;
+    }
+
+    const TOKEN_ADJUST_PRIVILEGES: u32 = 0x0020;
+    const TOKEN_QUERY: u32 = 0x0008;
+    const SE_PRIVILEGE_ENABLED: u32 = 0x0002;
+
+    unsafe {
+        let mut token: *mut c_void = ptr::null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &mut token) == 0 {
+            return Err(VcError::PermissionDenied("OpenProcessToken başarısız (yönetici izni gerekli).".into()));
+        }
+
+        let priv_name = CString::new("SeSystemEnvironmentPrivilege").unwrap();
+        let mut luid = Luid { low_part: 0, high_part: 0 };
+        let ok_lookup = LookupPrivilegeValueA(ptr::null(), priv_name.as_ptr() as *const u8, &mut luid);
+        if ok_lookup != 0 {
+            let tp = TokenPrivileges {
+                privilege_count: 1,
+                privileges: [LuidAndAttributes {
+                    luid,
+                    attributes: SE_PRIVILEGE_ENABLED,
+                }],
+            };
+            let _ = AdjustTokenPrivileges(token, 0, &tp, 0, ptr::null_mut(), ptr::null_mut());
+        }
+        let _ = CloseHandle(token);
+
+        let name = CString::new("MsiDCVarData").unwrap();
+        let guid = CString::new("{DD96BAAF-145E-4F56-B1CF-193256298E99}").unwrap();
+        let mut buf = vec![0u8; 4096];
+        let mut attrs = 0u32;
+        let len = GetFirmwareEnvironmentVariableExA(
+            name.as_ptr() as *const u8,
+            guid.as_ptr() as *const u8,
+            buf.as_mut_ptr() as *mut c_void,
+            buf.len() as u32,
+            &mut attrs,
+        );
+        if len == 0 {
+            let err = GetLastError();
+            return Err(VcError::Io(format!("MsiDCVarData okunamadı (Win32 hata: {err}). Yönetici olarak çalıştırın.")));
+        }
+        buf.truncate(len as usize);
+        Ok((buf, attrs))
+    }
+}
+
+/// Safely updates bits 1:0 of offset 5 in `MsiDCVarData` while preserving all other bytes & attributes.
+pub fn write_uefi_gpu_var(mode: vc_core::GpuMode) -> Result<u8, VcError> {
+    use std::ffi::CString;
+    use vc_core::apply_gpu_mode_byte;
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetLastError() -> u32;
+        fn SetFirmwareEnvironmentVariableExA(
+            lp_name: *const u8,
+            lp_guid: *const u8,
+            p_buffer: *const c_void,
+            n_size: u32,
+            dw_attributes: u32,
+        ) -> i32;
+    }
+
+    let (mut buf, attrs) = read_uefi_gpu_var()?;
+    if buf.len() < 6 {
+        return Err(VcError::Io("MsiDCVarData beklenenden kısa (<6 byte).".into()));
+    }
+    let expected = apply_gpu_mode_byte(&mut buf, mode)
+        .ok_or_else(|| VcError::Io("Offset 5 güncellenemedi.".into()))?;
+
+    unsafe {
+        let name = CString::new("MsiDCVarData").unwrap();
+        let guid = CString::new("{DD96BAAF-145E-4F56-B1CF-193256298E99}").unwrap();
+        let ok = SetFirmwareEnvironmentVariableExA(
+            name.as_ptr() as *const u8,
+            guid.as_ptr() as *const u8,
+            buf.as_ptr() as *const c_void,
+            buf.len() as u32,
+            attrs,
+        );
+        if ok == 0 {
+            let err = GetLastError();
+            return Err(VcError::Io(format!(
+                "MsiDCVarData yazılamadı (Win32 hata: {err})."
+            )));
+        }
+    }
+
+    let (verify_buf, _) = read_uefi_gpu_var()?;
+    let actual = verify_buf.get(5).copied().unwrap_or(expected);
+    if (actual & 0x03) != mode.to_bits() {
+        return Err(VcError::Io(format!(
+            "Doğrulama uyuşmazlığı: beklenen bits={}, okunan 0x{actual:02X}",
+            mode.to_bits()
+        )));
+    }
+    Ok(actual)
+}
+
+pub fn get_gpu_status() -> vc_core::GpuStatus {
+    match read_uefi_gpu_var() {
+        Ok((buf, _)) if buf.len() >= 6 => {
+            let b5 = buf[5];
+            vc_core::GpuStatus {
+                supported: true,
+                mode: vc_core::GpuMode::from_bits(b5),
+                raw_byte5: b5,
+                error: None,
+            }
+        }
+        Ok(_) => vc_core::GpuStatus {
+            supported: false,
+            mode: None,
+            raw_byte5: 0,
+            error: Some("MsiDCVarData boyutu beklenenden kısa.".into()),
+        },
+        Err(e) => vc_core::GpuStatus {
+            supported: false,
+            mode: None,
+            raw_byte5: 0,
+            error: Some(e.to_string()),
+        },
+    }
+}

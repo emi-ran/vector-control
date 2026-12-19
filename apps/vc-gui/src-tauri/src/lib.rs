@@ -4,8 +4,8 @@ use tauri::{
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     Manager, State,
 };
-use vc_core::{ApplyResult, Profile, Telemetry};
-use vc_platform::{create_default_controller, DefaultController};
+use vc_core::{ApplyResult, GpuMode, GpuStatus, Profile, Telemetry};
+use vc_platform::{create_default_controller, get_gpu_status as read_gpu_status, set_gpu_mode as write_gpu_mode, DefaultController};
 
 struct AppState {
     controller: Mutex<DefaultController>,
@@ -33,6 +33,16 @@ fn set_battery_limit(state: State<'_, AppState>, limit: u8) -> Result<u8, String
 fn set_cooler_boost(state: State<'_, AppState>, enable: bool) -> Result<u8, String> {
     let mut ctrl = state.controller.lock().map_err(|_| "State kilit hatası".to_string())?;
     ctrl.set_cooler_boost(enable).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn get_gpu_status() -> GpuStatus {
+    read_gpu_status()
+}
+
+#[tauri::command]
+fn set_gpu_mode(mode: GpuMode) -> Result<u8, String> {
+    write_gpu_mode(mode).map_err(|e| e.to_string())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -139,7 +149,9 @@ pub fn run() {
             get_telemetry,
             apply_profile,
             set_battery_limit,
-            set_cooler_boost
+            set_cooler_boost,
+            get_gpu_status,
+            set_gpu_mode
         ])
         .run(tauri::generate_context!())
         .expect("Vector Control başlatılamadı");

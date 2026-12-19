@@ -199,3 +199,74 @@ pub struct ApplyResult {
     pub warnings: Vec<String>,
     pub error: Option<String>,
 }
+
+/// MSI UEFI NVRAM (`MsiDCVarData`, offset 5, bits 1:0) GPU MUX mode.
+/// Verified live on MS-15M1 (E15M1IMS.912): `1` = Discrete (`buf[5] = 0x35`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum GpuMode {
+    MsHybrid,
+    Discrete,
+    Integrated,
+}
+
+impl GpuMode {
+    pub fn to_bits(self) -> u8 {
+        match self {
+            GpuMode::MsHybrid => 0,
+            GpuMode::Discrete => 1,
+            GpuMode::Integrated => 2,
+        }
+    }
+
+    pub fn from_bits(bits: u8) -> Option<Self> {
+        match bits & 0x03 {
+            0 => Some(GpuMode::MsHybrid),
+            1 => Some(GpuMode::Discrete),
+            2 => Some(GpuMode::Integrated),
+            _ => None,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            GpuMode::MsHybrid => "MSHybrid",
+            GpuMode::Discrete => "Discrete",
+            GpuMode::Integrated => "Integrated",
+        }
+    }
+}
+
+impl fmt::Display for GpuMode {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.label())
+    }
+}
+
+impl FromStr for GpuMode {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "mshybrid" | "hybrid" | "ms-hybrid" => Ok(GpuMode::MsHybrid),
+            "discrete" | "dgpu" | "nvidia" => Ok(GpuMode::Discrete),
+            "integrated" | "igpu" | "uma" => Ok(GpuMode::Integrated),
+            other => Err(format!("Bilinmeyen GPU modu: {other}")),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct GpuStatus {
+    pub supported: bool,
+    pub mode: Option<GpuMode>,
+    pub raw_byte5: u8,
+    pub error: Option<String>,
+}
+
+/// Safely updates only bits 1:0 of byte offset 5 in `MsiDCVarData`.
+pub fn apply_gpu_mode_byte(buf: &mut [u8], mode: GpuMode) -> Option<u8> {
+    let b = buf.get_mut(5)?;
+    *b = (*b & 0xFC) | mode.to_bits();
+    Some(*b)
+}

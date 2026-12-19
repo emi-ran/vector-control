@@ -41,6 +41,36 @@ pub fn create_default_controller() -> DefaultController {
     )
 }
 
+#[cfg(windows)]
+pub fn read_uefi_gpu_var() -> Result<(Vec<u8>, u32), vc_core::VcError> {
+    windows::read_uefi_gpu_var()
+}
+
+#[cfg(target_os = "linux")]
+pub fn read_uefi_gpu_var() -> Result<(Vec<u8>, u32), vc_core::VcError> {
+    linux::read_uefi_gpu_var()
+}
+
+#[cfg(windows)]
+pub fn get_gpu_status() -> vc_core::GpuStatus {
+    windows::get_gpu_status()
+}
+
+#[cfg(target_os = "linux")]
+pub fn get_gpu_status() -> vc_core::GpuStatus {
+    linux::get_gpu_status()
+}
+
+#[cfg(windows)]
+pub fn set_gpu_mode(mode: vc_core::GpuMode) -> Result<u8, vc_core::VcError> {
+    windows::write_uefi_gpu_var(mode)
+}
+
+#[cfg(target_os = "linux")]
+pub fn set_gpu_mode(mode: vc_core::GpuMode) -> Result<u8, vc_core::VcError> {
+    linux::write_uefi_gpu_var(mode)
+}
+
 pub fn backend_ready<E, B, P, D>(_: &VectorController<E, B, P, D>) -> bool
 where
     E: EcBackend,

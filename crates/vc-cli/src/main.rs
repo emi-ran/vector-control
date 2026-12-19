@@ -216,6 +216,50 @@ fn main() {
                 process::exit(2);
             }
         },
+        "gpu" => {
+            if pos.get(1).copied() == Some("set") {
+                let Some(mode_s) = pos.get(2) else {
+                    eprintln!("Kullanım: vector-control-cli gpu set <mshybrid|discrete|integrated>");
+                    process::exit(2);
+                };
+                let mode = vc_core::GpuMode::from_str(mode_s).unwrap_or_else(|e| {
+                    eprintln!("{e}");
+                    process::exit(2);
+                });
+                match vc_platform::set_gpu_mode(mode) {
+                    Ok(raw5) => println!(
+                        "GPU modu {} olarak ayarlandı (MsiDCVarData[5]=0x{raw5:02X}). Geçerli olması için yeniden başlatın.",
+                        mode.label()
+                    ),
+                    Err(e) => {
+                        eprintln!("Hata: {e}");
+                        process::exit(1);
+                    }
+                }
+            } else {
+                match vc_platform::read_uefi_gpu_var() {
+                    Ok((buf, attrs)) => {
+                        let b5 = buf.get(5).copied().unwrap_or(0);
+                        let mode_bits = b5 & 0x03;
+                        let mode_name = vc_core::GpuMode::from_bits(b5)
+                            .map(|m| m.label())
+                            .unwrap_or("Bilinmiyor");
+                        println!("MsiDCVarData: len={} bytes, attrs=0x{attrs:08X}", buf.len());
+                        println!("buf[5] = 0x{b5:02X} (bits 1:0 = {mode_bits} -> {mode_name})");
+                        let preview_len = buf.len().min(32);
+                        print!("bytes[0..{preview_len}]: ");
+                        for b in &buf[..preview_len] {
+                            print!("{b:02X} ");
+                        }
+                        println!();
+                    }
+                    Err(e) => {
+                        eprintln!("Hata: {e}");
+                        process::exit(1);
+                    }
+                }
+            }
+        }
         _ => {
             print_usage();
             process::exit(2);

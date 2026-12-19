@@ -255,3 +255,65 @@ impl DisplayManager for LinuxDisplayManager {
         Ok(None)
     }
 }
+
+/// Read-only access to MSI's UEFI variable `MsiDCVarData` via Linux efivarfs.
+pub fn read_uefi_gpu_var() -> Result<(Vec<u8>, u32), VcError> {
+    let path = "/sys/firmware/efi/efivars/MsiDCVarData-dd96baaf-145e-4f56-b1cf-193256298e99";
+    let raw = fs::read(path).map_err(|e| VcError::Io(format!("{path} okunamadı: {e}")))?;
+    if raw.len() < 4 {
+        return Err(VcError::Io("MsiDCVarData boyutu geçersiz.".into()));
+    }
+    let attrs = u32::from_le_bytes([raw[0], raw[1], raw[2], raw[3]]);
+    Ok((raw[4..].to_vec(), attrs))
+}
+
+/// Safely updates bits 1:0 of offset 5 in `MsiDCVarData` via Linux efivarfs.
+pub fn write_uefi_gpu_var(mode: vc_core::GpuMode) -> Result<u8, VcError> {
+    use vc_core::apply_gpu_mode_byte;
+    let path = "/sys/firmware/efi/efivars/MsiDCVarData-dd96baaf-145e-4f56-b1cf-193256298e99";
+    let (mut buf, attrs) = read_uefi_gpu_var()?;
+    if buf.len() < 6 {
+        return Err(VcError::Io("MsiDCVarData beklenenden kısa (<6 byte).".into()));
+    }
+    let expected = apply_gpu_mode_byte(&mut buf, mode)
+        .ok_or_else(|| VcError::Io("Offset 5 güncellenemedi.".into()))?;
+
+    let mut out = Vec::with_capacity(4 + buf.len());
+    out.extend_from_slice(&attrs.to_le_bytes());
+    out.extend_from_slice(&buf);
+    fs::write(path, &out).map_err(|e| {
+        VcError::PermissionDenied(format!(
+            "{path} yazılamadı ({e}). Root veya chattr -i gerekebilir."
+        ))
+    })?;
+
+    let (verify_buf, _) = read_uefi_gpu_var()?;
+    let actual = verify_buf.get(5).copied().unwrap_or(expected);
+    Ok(actual)
+}
+
+pub fn get_gpu_status() -> vc_core::GpuStatus {
+    match read_uefi_gpu_var() {
+        Ok((buf, _)) if buf.len() >= 6 => {
+            let b5 = buf[5];
+            vc_core::GpuStatus {
+                supported: true,
+                mode: vc_core::GpuMode::from_bits(b5),
+                raw_byte5: b5,
+                error: None,
+            }
+        }
+        Ok(_) => vc_core::GpuStatus {
+            supported: false,
+            mode: None,
+            raw_byte5: 0,
+            error: Some("MsiDCVarData boyutu beklenenden kısa.".into()),
+        },
+        Err(e) => vc_core::GpuStatus {
+            supported: false,
+            mode: None,
+            raw_byte5: 0,
+            error: Some(e.to_string()),
+        },
+    }
+}

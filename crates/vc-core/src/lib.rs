@@ -5,7 +5,8 @@ pub mod traits;
 
 pub use controller::VectorController;
 pub use models::{
-    ApplyResult, BatteryState, BatteryTelemetry, HardwareInfo, Profile, ProfileSpec, Telemetry,
+    apply_gpu_mode_byte, ApplyResult, BatteryState, BatteryTelemetry, GpuMode, GpuStatus,
+    HardwareInfo, Profile, ProfileSpec, Telemetry,
 };
 pub use registers::*;
 pub use traits::{BatteryProvider, DisplayManager, EcBackend, PowerManager, VcError};

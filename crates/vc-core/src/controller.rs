@@ -379,4 +379,14 @@ mod tests {
         assert_eq!(t.battery.percent, 64);
         assert_eq!(t.battery.state, BatteryState::AtThreshold);
     }
+
+    #[test]
+    fn gpu_mode_preserves_upper_bits_of_byte5() {
+        use crate::models::{apply_gpu_mode_byte, GpuMode};
+        let mut buf = [0x01u8, 0x01, 0x00, 0x04, 0x00, 0x35, 0x00];
+        assert_eq!(GpuMode::from_bits(buf[5]), Some(GpuMode::Discrete));
+        assert_eq!(apply_gpu_mode_byte(&mut buf, GpuMode::MsHybrid), Some(0x34));
+        assert_eq!(apply_gpu_mode_byte(&mut buf, GpuMode::Integrated), Some(0x36));
+        assert_eq!(apply_gpu_mode_byte(&mut buf, GpuMode::Discrete), Some(0x35));
+    }
 }
